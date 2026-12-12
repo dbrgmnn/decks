@@ -1,6 +1,6 @@
 import json
 import pathlib
-from functools import partial
+from functools import lru_cache, partial
 
 from fastapi.templating import Jinja2Templates
 
@@ -12,11 +12,13 @@ BASE = pathlib.Path(__file__).parent
 tpl = Jinja2Templates(directory=BASE / "templates")
 
 
+@lru_cache(maxsize=128)
 def asset(name):
     """Static file URL with its modification time, so browsers never keep a stale CSS/JS after a deploy."""
     return f"/static/{name}?v={int((BASE / 'static' / name).stat().st_mtime)}"
 
 
+@lru_cache(maxsize=1)
 def import_map():
     """Version every ES module, including the bare imports inside other modules.
 

@@ -14,7 +14,7 @@ Self-hosted flashcards for learning foreign words, with FSRS spaced repetition.
 
 I wanted a flashcard app that was quick to use on a phone and scheduled reviews
 properly. Nothing I tried felt right, so I built Decks for myself and my family.
-It runs on a small home server and is reached from anywhere over Tailscale.
+It runs on a small home server and is reached from a laptop or phone.
 
 ## Features
 
@@ -27,21 +27,17 @@ It runs on a small home server and is reached from anywhere over Tailscale.
 
 ## Stack
 
-Python 3.12 · FastAPI · Jinja2 · SQLite (WAL) · FSRS · vanilla JavaScript · Docker
+Python 3.12+ · FastAPI · Jinja2 · SQLite (WAL) · FSRS · vanilla JavaScript
 
 ## Run
 
 ```bash
-./deploy.sh          # build and start
-./deploy.sh pull     # pull latest code and deploy
-./deploy.sh restart  # rebuild and restart
-./deploy.sh logs     # follow logs
-./deploy.sh down     # stop
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn app.main:app --port 9000
 ```
 
-Open `http://localhost:9000` (or the server's address). Runtime data lives in
-`./data`; stop the container and copy that directory for a consistent backup.
-Set `HTTPS_ONLY=1` in `docker-compose.yml` when the app is served over HTTPS.
+Open `http://localhost:9000`. Runtime data lives in `./data`.
 
 ## Tests
 
@@ -50,8 +46,8 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest
 ```
 
-153 tests cover auth, decks, cards, filters, the study queue, import/export,
-i18n, headers and the scheduler wrapper.
+158 tests cover auth, access rules, decks, cards, filters, the study queue,
+import/export, i18n, headers, migrations and the scheduler wrapper.
 
 ## Documentation
 

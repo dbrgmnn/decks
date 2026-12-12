@@ -124,6 +124,25 @@ def test_login_rate_limiting(client):
     assert blocked_resp.status_code == 429
 
 
+def test_login_ip_rate_limiting(client):
+    auth._fails.clear()
+    try:
+        for i in range(20):
+            response = client.post(
+                "/api/login",
+                data={"email": f"unknown{i}@example.com", "password": "WrongPassword"},
+            )
+            assert response.status_code == 400
+
+        blocked_resp = client.post(
+            "/api/login",
+            data={"email": "another@example.com", "password": "WrongPassword"},
+        )
+        assert blocked_resp.status_code == 429
+    finally:
+        auth._fails.clear()
+
+
 def test_logout_revokes_the_session_cookie(auth_client):
     cookie = auth_client.cookies.get("decks_session")
     assert auth_client.get("/api/next/active").status_code == 200

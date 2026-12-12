@@ -134,9 +134,9 @@ def import_cards_csv(file: UploadFile = File(...), user=Depends(auth.current_use
             keys = card_cache.get(deck_id)
             if keys is None:
                 keys = {
-                    front_key(r['front'])
+                    r['front_key']
                     for r in c.execute(
-                        'SELECT front FROM cards WHERE deck_id=?', (deck_id,)
+                        'SELECT front_key FROM cards WHERE deck_id=?', (deck_id,)
                     )
                 }
                 card_cache[deck_id] = keys
@@ -145,8 +145,9 @@ def import_cards_csv(file: UploadFile = File(...), user=Depends(auth.current_use
             if key in keys:
                 continue
             c.execute(
-                'INSERT INTO cards(deck_id, front, back, note, tags) VALUES(?,?,?,?,?)',
-                (deck_id, front, back, note, join_tags(tags)),
+                'INSERT INTO cards(deck_id, front, back, note, tags, front_key) '
+                'VALUES(?,?,?,?,?,?)',
+                (deck_id, front, back, note, join_tags(tags), key),
             )
             keys.add(key)
             created_cards += 1

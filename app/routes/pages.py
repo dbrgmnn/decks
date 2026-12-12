@@ -12,7 +12,7 @@ router = APIRouter()
 def login_page(request: Request):
     if request.session.get('uid'):
         return RedirectResponse('/', 303)
-    return page(request, 'login.html')
+    return page(request, 'login.html', {'signup': auth.signup_available()})
 
 @router.get('/sw.js', include_in_schema=False)
 def service_worker():

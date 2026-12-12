@@ -80,8 +80,9 @@ def create_card(
             }
 
         card_id = c.execute(
-            'INSERT INTO cards(deck_id, front, back, note, tags) VALUES(?,?,?,?,?)',
-            (deck['id'], front, back, note, join_tags(tags)),
+            'INSERT INTO cards(deck_id, front, back, note, tags, front_key) '
+            'VALUES(?,?,?,?,?,?)',
+            (deck['id'], front, back, note, join_tags(tags), front_key(front)),
         ).lastrowid
 
     response.status_code = 201
@@ -111,8 +112,8 @@ def update_card(
             if existing:
                 raise error(400, 'error.card_exists')
         c.execute(
-            'UPDATE cards SET front=?, back=?, note=?, tags=? WHERE id=?',
-            (front, back, note, join_tags(tags), card_id),
+            'UPDATE cards SET front=?, back=?, note=?, tags=?, front_key=? WHERE id=?',
+            (front, back, note, join_tags(tags), front_key(front), card_id),
         )
 
     return {

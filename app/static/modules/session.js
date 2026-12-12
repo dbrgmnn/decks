@@ -1,5 +1,8 @@
+import {installFetchTimeout} from './fetch.js';
+
 export function initSessionGuard() {
   if (window.fetch.__sessionGuard) return;
+  installFetchTimeout();
 
   const baseFetch = window.fetch.bind(window);
   const guardedFetch = async (...args) => {

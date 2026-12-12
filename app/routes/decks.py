@@ -74,6 +74,7 @@ def delete_deck(deck_id: int, user=Depends(auth.current_user)):
 
 
 RECENT_LIMIT = 50
+RESULT_LIMIT = 200
 
 
 @router.get('/api/decks/{deck_id}/cards')
@@ -88,9 +89,6 @@ def deck_cards(
     uid = user['id']
     with db.conn() as c:
         own_deck(c, uid, deck_id)
-        total = c.execute(
-            'SELECT COUNT(*) FROM cards WHERE deck_id=?', (deck_id,)
-        ).fetchone()[0]
 
         where = ['deck_id=?']
         params = [deck_id]
@@ -105,12 +103,15 @@ def deck_cards(
             where.append("instr(',' || casefold(tags) || ',', ?) > 0")
             params.append(f',{tag_key},')
 
+        total = c.execute(
+            f"SELECT COUNT(*) FROM cards WHERE {' AND '.join(where)}", params
+        ).fetchone()[0]
+
         sql = (
             'SELECT id, front, back, note, tags FROM cards '
             f"WHERE {' AND '.join(where)} ORDER BY id DESC"
+            f' LIMIT {RECENT_LIMIT if recent else RESULT_LIMIT}'
         )
-        if recent:
-            sql += f' LIMIT {RECENT_LIMIT}'
         rows = c.execute(sql, params).fetchall()
 
     response.headers['X-Total-Count'] = str(total)

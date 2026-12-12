@@ -24,7 +24,7 @@
       </button>
     </div>
     <button type="submit" id="submit" class="primary">{{ t('login.sign_in') }}</button>
-    <button type="button" id="switch" class="link">{{ t('login.create_account') }}</button>
+    {% if signup %}<button type="button" id="switch" class="link">{{ t('login.create_account') }}</button>{% endif %}
     <small id="msg"></small>
   </form>
 </main>

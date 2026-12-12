@@ -132,6 +132,7 @@
   "error.password_weak": "Password is too easy to guess",
   "error.sign_in_required": "Please sign in",
   "error.too_many_signups": "Too many attempts. Try again later.",
+  "error.signup_closed": "Sign-up is closed. Ask the owner for an account.",
   "error.too_many_attempts": "Too many attempts. Try again in a few minutes.",
   "error.passwords_mismatch": "Passwords do not match",
   "error.email_registered": "This email is already registered",

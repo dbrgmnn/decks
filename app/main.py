@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import auth, db, i18n
@@ -31,6 +32,7 @@ app.add_middleware(
     https_only=auth.HTTPS_ONLY,
     max_age=60 * 60 * 24 * 30,
 )
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 
 
@@ -111,7 +113,10 @@ async def http_headers(request, call_next):
     # browser to revalidate them instead of guessing a heuristic lifetime:
     # otherwise a phone can keep an old module (and its old UI) for days.
     if request.url.path.startswith("/static/"):
-        resp.headers.setdefault("Cache-Control", "no-cache")
+        if request.query_params.get("v"):
+            resp.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        else:
+            resp.headers.setdefault("Cache-Control", "no-cache")
     else:
         resp.headers["Content-Security-Policy"] = CSP.format(nonce)
         resp.headers["Cache-Control"] = "no-store"

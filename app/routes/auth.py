@@ -14,6 +14,8 @@ def signup(request: Request, email: str = Form(...), password: str = Form(...), 
         raise error(429, 'error.too_many_signups')
     auth.fail(key)
     email = auth.clean_email(email)
+    if not auth.signup_allowed(email):
+        raise error(403, 'error.signup_closed')
     auth.check_password(password)
     if password != password2:
         raise error(400, 'error.passwords_mismatch')
@@ -24,7 +26,7 @@ def signup(request: Request, email: str = Form(...), password: str = Form(...), 
         try:
             uid = c.execute(
                 'INSERT INTO users(email,password_hash,name,tz,lang) VALUES(?,?,?,?,?)',
-                (email, auth.hash_pw(password), email.split('@')[0][:40], tz if tz in auth.TZ_SET else 'UTC', lang),
+                (email, auth.hash_pw(password), email.split('@')[0][:40], tz if auth.valid_tz(tz) else 'UTC', lang),
             ).lastrowid
         except sqlite3.IntegrityError:
             # Lost a race against a concurrent signup for the same address.
@@ -38,15 +40,19 @@ def signup(request: Request, email: str = Form(...), password: str = Form(...), 
 @router.post('/api/login')
 def login(request: Request, response: Response, email: str = Form(...), password: str = Form(...)):
     email = auth.clean_email(email)
-    key = f"login:{auth.ip(request)}:{email}"
-    if auth.blocked(key):
+    client_ip = auth.ip(request)
+    key = f"login:{client_ip}:{email}"
+    ip_key = f"login-ip:{client_ip}"
+    if auth.blocked(ip_key, 20, 600) or auth.blocked(key):
         raise error(429, 'error.too_many_attempts')
     with db.conn() as c:
         row = c.execute('SELECT id, password_hash, token_version, lang FROM users WHERE lower(email)=?', (email,)).fetchone()
-    if not auth.verify(row['password_hash'] if row else auth.DUMMY, password) or not row:
+    if not auth.verify(row['password_hash'] if row else auth.dummy_hash(), password) or not row:
         auth.fail(key)
+        auth.fail(ip_key)
         raise error(400, 'error.invalid_credentials')
     auth.clear(key)
+    auth.clear(ip_key)
     request.session.clear()
     request.session['uid'] = row['id']
     request.session['tv'] = row['token_version']
@@ -97,7 +103,7 @@ def change_password(request: Request, current: str = Form(...), password: str = 
 
 @router.post('/api/settings')
 def save_settings(tz: str = Form(...), user=Depends(auth.current_user)):
-    if tz not in auth.TZ_SET:
+    if not auth.valid_tz(tz):
         raise error(400, 'error.unknown_tz')
     with db.conn() as c:
         c.execute('UPDATE users SET tz=? WHERE id=?', (tz, user['id']))

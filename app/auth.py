@@ -4,8 +4,9 @@ import os
 import re
 import secrets
 import time
-from datetime import datetime
-from zoneinfo import ZoneInfo, available_timezones
+from datetime import datetime, timezone
+from functools import lru_cache
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -26,14 +27,19 @@ POPULAR_TZ = [
     "Asia/Almaty", "Asia/Kolkata", "Asia/Dhaka", "Asia/Bangkok", "Asia/Shanghai", "Asia/Singapore",
     "Asia/Hong_Kong", "Asia/Tokyo", "Asia/Seoul", "Australia/Perth", "Australia/Sydney", "Pacific/Auckland",
 ]
-TZ_SET = set(available_timezones()) | {"UTC"}  # any valid zone is accepted, the dropdown shows the popular ones
 HTTPS_ONLY = os.environ.get("HTTPS_ONLY") == "1"
 
 # Argon2id with the OWASP minimum parameters (light enough for a Raspberry Pi)
 _ph = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
-DUMMY = _ph.hash("dummy-password")  # verified for unknown emails so timing looks the same
+_DUMMY = None
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+ALLOW_SIGNUP = os.environ.get("ALLOW_SIGNUP", "1") != "0"
+SIGNUP_EMAILS = {
+    value.strip().casefold()
+    for value in os.environ.get("SIGNUP_EMAILS", "").split(",")
+    if value.strip()
+}
 COMMON = {
     "password", "password1", "12345678", "123456789", "1234567890", "qwertyui", "qwerty123",
     "iloveyou", "11111111", "00000000", "abcd1234", "admin123", "letmein1", "welcome1",
@@ -62,7 +68,16 @@ def _prune(now):
 
 def tz_options(current):
     """[(zone, label)] sorted by current UTC offset; the user's own zone is always included."""
-    zones = POPULAR_TZ + ([current] if current and current not in POPULAR_TZ and current in TZ_SET else [])
+    # Offsets change only a couple of times a year, so cache a day's labels
+    # instead of rebuilding 50+ ZoneInfo objects on every home page render.
+    return _tz_options(current, datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+
+
+@lru_cache(maxsize=64)
+def _tz_options(current, _day):
+    zones = POPULAR_TZ + (
+        [current] if current and current not in POPULAR_TZ and valid_tz(current) else []
+    )
     out = []
     for z in zones:
         mins = int(datetime.now(ZoneInfo(z)).utcoffset().total_seconds() // 60)
@@ -85,6 +100,26 @@ def secret_key():
 
 def hash_pw(pw):
     return _ph.hash(pw)
+
+
+def dummy_hash():
+    """Hash for unknown emails, computed once on first failed login.
+
+    Keeping it lazy removes Argon2 from the import path, which is noticeable on
+    a Raspberry Pi and does not change the timing-equalization behaviour.
+    """
+    global _DUMMY
+    if _DUMMY is None:
+        _DUMMY = _ph.hash("dummy-password")
+    return _DUMMY
+
+
+def valid_tz(tz):
+    try:
+        ZoneInfo(tz)
+        return True
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
 
 
 def generate_api_token():
@@ -136,6 +171,17 @@ def clean_email(email):
     if len(email) > 254 or not EMAIL_RE.match(email):
         raise error(400, "error.invalid_email")
     return email
+
+
+def signup_allowed(email):
+    """An allowlist takes priority over the all-or-nothing signup switch."""
+    if SIGNUP_EMAILS:
+        return email.casefold() in SIGNUP_EMAILS
+    return ALLOW_SIGNUP
+
+
+def signup_available():
+    return bool(SIGNUP_EMAILS) or ALLOW_SIGNUP
 
 
 def check_password(pw):

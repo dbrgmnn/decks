@@ -132,6 +132,7 @@
   "error.password_weak": "Das Passwort ist zu leicht zu erraten",
   "error.sign_in_required": "Bitte anmelden",
   "error.too_many_signups": "Zu viele Versuche. Versuche es später erneut.",
+  "error.signup_closed": "Die Registrierung ist geschlossen. Frage den Besitzer nach einem Konto.",
   "error.too_many_attempts": "Zu viele Versuche. Versuche es in ein paar Minuten erneut.",
   "error.passwords_mismatch": "Passwörter stimmen nicht überein",
   "error.email_registered": "Diese E-Mail-Adresse ist bereits registriert",

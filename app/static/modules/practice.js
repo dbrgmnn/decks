@@ -51,7 +51,7 @@ export function initPractice() {
     const key = Number(id);
     if (!Number.isInteger(key) || key <= 0 || requestedDecks.has(key)) return;
     requestedDecks.add(key);
-    fetch('/api/decks/' + key + '/cards')
+    fetch('/api/decks/' + key + '/cards?recent=1')
       .then(response => (response.ok ? response.json() : null))
       .then(cards => {
         if (!Array.isArray(cards) || !cards.length) return;
@@ -268,7 +268,10 @@ export function initPractice() {
 
     let response;
     try {
-      response = await fetch('/api/rate/' + cardId, {method: 'POST', body: new URLSearchParams({rating})});
+      response = await fetch('/api/rate/' + cardId, {
+        method: 'POST',
+        body: new URLSearchParams({rating, queue: String(deckId)}),
+      });
     } catch {
       undoStack.pop();
       if (my === seq) {
@@ -288,7 +291,21 @@ export function initPractice() {
     }
     recordRating(rating, kind);
     if (undoButton) undoButton.disabled = undoStack.length === 0;
-    await next();
+
+    // The rating response carries the next card, so the study loop needs one
+    // round-trip instead of two. Older servers omit `next`; fall back to the
+    // dedicated endpoint.
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    if (data && Object.prototype.hasOwnProperty.call(data, 'next')) {
+      show(data.next);
+    } else {
+      await next();
+    }
   };
 
   const startSession = id => {

@@ -1,9 +1,10 @@
+import json
 import pathlib
 import sqlite3
 
 DATA_DIR = pathlib.Path(__file__).resolve().parent.parent / "data"
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 USERS_SQL = """
 CREATE TABLE users(
@@ -40,7 +41,9 @@ CREATE TABLE cards(
   note TEXT NOT NULL DEFAULT '',
   tags TEXT NOT NULL DEFAULT '',
   state TEXT,
-  due TEXT
+  due TEXT,
+  front_key TEXT NOT NULL DEFAULT '',
+  kind INTEGER NOT NULL DEFAULT 0
 )
 """
 
@@ -64,6 +67,8 @@ INDEXES = (
     "CREATE INDEX i_card_new ON cards(deck_id, id) WHERE state IS NULL",
     "CREATE INDEX i_review_card ON reviews(card_id, ts)",
     "CREATE INDEX i_review_ts ON reviews(ts)",
+    "CREATE INDEX i_card_front_key ON cards(deck_id, front_key)",
+    "CREATE INDEX i_card_kind_due ON cards(deck_id, kind, due)",
 )
 
 
@@ -100,6 +105,36 @@ def conn():
     return _Connection(c)
 
 
+def _card_kind(state_json):
+    """0 = new, 1 = learning/relearning, 2 = review."""
+    if not state_json:
+        return 0
+    try:
+        state = json.loads(state_json).get('state')
+    except (ValueError, TypeError, AttributeError):
+        return 2
+    return 1 if state in (1, 3) else 2
+
+
+def _migrate_v2(c):
+    """Add the normalized front key and the numeric card kind.
+
+    Both columns keep the hot paths indexable: duplicate detection and the
+    study queue no longer have to scan every card or parse FSRS JSON per row.
+    """
+    from .services.cards import front_key
+
+    c.execute("ALTER TABLE cards ADD COLUMN front_key TEXT NOT NULL DEFAULT ''")
+    c.execute("ALTER TABLE cards ADD COLUMN kind INTEGER NOT NULL DEFAULT 0")
+    for row in c.execute("SELECT id, front, state FROM cards").fetchall():
+        c.execute(
+            "UPDATE cards SET front_key=?, kind=? WHERE id=?",
+            (front_key(row['front']), _card_kind(row['state']), row['id']),
+        )
+    c.execute("CREATE INDEX i_card_front_key ON cards(deck_id, front_key)")
+    c.execute("CREATE INDEX i_card_kind_due ON cards(deck_id, kind, due)")
+
+
 def init():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(DATA_DIR / "decks.db", timeout=10, isolation_level=None)
@@ -110,13 +145,23 @@ def init():
         ).fetchone()
         if has_tables:
             version = c.execute("PRAGMA user_version").fetchone()[0]
-            if version != SCHEMA_VERSION:
+            if version < 1 or version > SCHEMA_VERSION:
                 raise RuntimeError(
                     f"Database schema version {version} is not supported; "
-                    f"expected {SCHEMA_VERSION}. Replace data/decks.db with a database created by this version."
+                    f"expected 1..{SCHEMA_VERSION}. Replace data/decks.db with a database created by this version."
                 )
             c.execute("PRAGMA journal_mode=WAL")
             c.execute("PRAGMA foreign_keys=ON")
+            if version < SCHEMA_VERSION:
+                c.execute("BEGIN")
+                try:
+                    if version < 2:
+                        _migrate_v2(c)
+                    c.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                    c.execute("COMMIT")
+                except BaseException:
+                    c.execute("ROLLBACK")
+                    raise
             return
 
         c.execute("PRAGMA journal_mode=WAL")

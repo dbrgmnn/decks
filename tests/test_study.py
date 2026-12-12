@@ -23,6 +23,32 @@ def test_single_deck_queue_serves_new_card_and_stops_when_quota_exhausted(auth_c
     assert auth_client.get(f"/api/next/{deck_id}").json() is None
 
 
+def test_rate_card_can_return_the_next_card(auth_client, make_deck, make_card):
+    deck_id = make_deck(name="Deck", new_per_day="5")
+    first_id = make_card(deck_id=deck_id, front="First", back="One")
+    second_id = make_card(deck_id=deck_id, front="Second", back="Two")
+
+    first = auth_client.get(f"/api/next/{deck_id}").json()
+    other_id = second_id if first["id"] == first_id else first_id
+
+    response = auth_client.post(
+        f"/api/rate/{first['id']}", data={"rating": 3, "queue": str(deck_id)}
+    )
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert response.json()["next"]["id"] == other_id
+
+
+def test_rate_card_queue_for_missing_deck_does_not_fail(auth_client, make_deck, make_card):
+    deck_id = make_deck()
+    card_id = make_card(deck_id=deck_id, front="Front", back="Back")
+    response = auth_client.post(
+        f"/api/rate/{card_id}", data={"rating": 3, "queue": "9999"}
+    )
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "next": None}
+
+
 def test_rate_card_updates_state_and_records_review(auth_client, make_deck, make_card):
     deck_id = make_deck()
     card_id = make_card(deck_id=deck_id, front="Front", back="Back")
@@ -109,7 +135,7 @@ def test_due_reviews_served_before_new_cards(auth_client, make_deck, make_card):
     # Set the first card to be due in the past
     past_due = "2020-01-01T00:00:00+00:00"
     with db.conn() as c:
-        c.execute("UPDATE cards SET state='{}', due=? WHERE id=?", (past_due, first_id))
+        c.execute("UPDATE cards SET state='{}', due=?, kind=2 WHERE id=?", (past_due, first_id))
 
     served = auth_client.get(f"/api/next/{deck_id}").json()
     assert served is not None
@@ -128,8 +154,8 @@ def test_session_serves_reviews_then_new_then_learning(auth_client, make_deck, m
     learning_state, _ = srs.review(None, 3)
     past = "2020-01-01T00:00:00+00:00"
     with db.conn() as c:
-        c.execute("UPDATE cards SET state=?, due=? WHERE id=?", (review_state, past, review_id))
-        c.execute("UPDATE cards SET state=?, due=? WHERE id=?", (learning_state, past, learning_id))
+        c.execute("UPDATE cards SET state=?, due=?, kind=2 WHERE id=?", (review_state, past, review_id))
+        c.execute("UPDATE cards SET state=?, due=?, kind=1 WHERE id=?", (learning_state, past, learning_id))
         # The review card was introduced before today, so it does not eat today's new quota.
         c.execute("INSERT INTO reviews(card_id, rating, ts) VALUES(?,?,?)", (review_id, 3, past))
 
@@ -155,8 +181,8 @@ def test_active_queue_serves_reviews_then_new_then_learning(auth_client, make_de
     learning_state, _ = srs.review(None, 3)
     past = "2020-01-01T00:00:00+00:00"
     with db.conn() as c:
-        c.execute("UPDATE cards SET state=?, due=? WHERE id=?", (review_state, past, review_id))
-        c.execute("UPDATE cards SET state=?, due=? WHERE id=?", (learning_state, past, learning_id))
+        c.execute("UPDATE cards SET state=?, due=?, kind=2 WHERE id=?", (review_state, past, review_id))
+        c.execute("UPDATE cards SET state=?, due=?, kind=1 WHERE id=?", (learning_state, past, learning_id))
         # The review card was introduced before today, so it does not eat today's new quota.
         c.execute("INSERT INTO reviews(card_id, rating, ts) VALUES(?,?,?)", (review_id, 3, past))
 

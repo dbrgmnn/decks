@@ -17,9 +17,8 @@ multiple users, but it is not built to be a SaaS.
 
 ## How it is used
 
-Decks runs in Docker on a home server and is reached from a laptop or phone over
-Tailscale. The app is never exposed to the public internet, so there is no
-domain or certificate management. The `data/` directory is the whole database.
+Decks runs on a home server and is reached from a laptop or phone. Access is
+protected by the app login. The `data/` directory is the whole database.
 
 ## Scenarios
 
@@ -34,7 +33,7 @@ domain or certificate management. The `data/` directory is the whole database.
 
 ## Design principles
 
-- **One server, one database.** SQLite and a Docker container are enough.
+- **One server, one database.** SQLite is enough.
 - **Server-rendered first.** No frontend build step, no heavy bundle on a phone.
 - **Few dependencies.** FastAPI, Jinja2, FSRS, Argon2 and a little vanilla JS.
 - **Data stays with the user.** CSV export and a JSON API keep it accessible.

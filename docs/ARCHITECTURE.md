@@ -95,7 +95,7 @@ intervals than the older SM-2 for the same number of reviews.
 - API: personal token (`dlk_...`), shown once, stored as a SHA-256 hash; sent as
   `Authorization: Bearer ...` or `X-API-Token`.
 - Rate limits: in-memory per IP or account for login, sign-up and password
-  changes.
+  changes. Login is limited both per IP and per email.
 - Headers: CSP with a per-request nonce, `X-Frame-Options: DENY`, `nosniff`,
   and `no-store` for pages and API answers.
 - Deck and card queries are scoped by `user_id`; ownership helpers return 404
@@ -128,6 +128,6 @@ the browser. Card and deck text is never translated.
 
 ## Tests
 
-`pytest` covers auth, decks, cards, filters, the study queue, SRS,
-import/export, i18n, headers and validators — 153 tests. Run `pytest` from the
-project root.
+`pytest` covers auth, access rules, decks, cards, filters, the study queue,
+SRS, import/export, i18n, headers, migrations and validators — 158 tests. Run
+`pytest` from the project root.
